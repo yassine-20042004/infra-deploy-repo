@@ -11,40 +11,42 @@ pipeline {
             steps { checkout scm }
         }
 
-        stage('Login Docker Hub') {
+        stage('Download docker-compose') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-creds',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
-                }
+                sh '''
+                    if [ ! -x ./docker-compose ]; then
+                        curl -SL https://github.com/docker/compose/releases/download/v2.24.0/docker-compose-linux-x86_64 -o docker-compose
+                        chmod +x docker-compose
+                    fi
+                    ./docker-compose version
+                '''
             }
         }
 
         stage('Pull images') {
             steps {
-                sh 'docker compose pull'
+                sh './docker-compose -f docker-compose.yml pull'
             }
         }
 
         stage('Deploy') {
             steps {
-                sh 'docker compose up -d --remove-orphans'
-                sh 'docker compose ps'
+                sh './docker-compose -f docker-compose.yml up -d --remove-orphans'
+                sh './docker-compose -f docker-compose.yml ps'
             }
         }
     }
 
     post {
-        always { cleanWs() }
+        always {
+            cleanWs()
+        }
         success {
             slackSend(
                 channel: '#jenkins-builds',
                 color: 'good',
                 failOnError: false,
-                message: "🚀 Infra déployée\n- Frontend : http://localhost:8081\n- Backend  : http://localhost:8082\n- DB       : postgres:15 (interne)"
+                message: "🚀 Infra déployée\n- Frontend : http://localhost:8081\n- Backend  : http://localhost:8082\n- DB       : postgres:15"
             )
         }
         failure {
